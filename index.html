@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chill Chess - Dark Indie</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="https://unpkg.com/peerjs/dist/peerjs.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Quicksand:wght@700&display=swap');
+
+    :root {
+      --bg: #16181d;
+      --card: #21242c;
+      --text: #e2e4e9;
+      --muted: #8b92a5;
+      --sq-light: #4e5461;
+      --sq-dark: #2d313a;
+      --sq-selected: #8a7348;
+      --sq-check: #b85348;
+      --accent: #5c8374;
+      --border: #2e323d;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Nunito', sans-serif;
+      background-color: var(--bg);
+      background-image: radial-gradient(#262933 1px, transparent 1px);
+      background-size: 24px 24px;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    h1 {
+      font-family: 'Quicksand', sans-serif;
+      font-size: 1.9rem;
+      margin-bottom: 14px;
+      color: var(--text);
+    }
+
+    .mode-switch {
+      display: flex;
+      gap: 6px;
+      background: #1c1e26;
+      padding: 5px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .mode-btn {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--muted);
+      font-family: 'Nunito', sans-serif;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .mode-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .lobby {
+      background: var(--card);
+      padding: 14px 18px;
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      text-align: center;
+      margin-bottom: 14px;
+      width: 100%;
+      max-width: 340px;
+      box-shadow: var(--shadow);
+      display: none;
+    }
+
+    .lobby.show { display: block; animation: floatIn 0.3s ease; }
+
+    .room-code-box {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    #my-id {
+      color: #8ab19d;
+      font-size: 1.2rem;
+      font-weight: 800;
+      letter-spacing: 3px;
+      background: #181a20;
+      padding: 2px 10px;
+      border-radius: 8px;
+    }
+
+    .join-group { display: flex; gap: 8px; margin-top: 8px; }
+
+    input {
+      flex: 1;
+      padding: 9px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #181a20;
+      color: var(--text);
+      outline: none;
+      text-align: center;
+      font-family: 'Nunito', sans-serif;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    input:focus { border-color: var(--accent); }
+
+    .btn-action {
+      padding: 9px 16px;
+      background: var(--accent);
+      color: #fff;
+      font-family: 'Nunito', sans-serif;
+      font-weight: 700;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    #status {
+      margin-bottom: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      min-height: 24px;
+      text-align: center;
+    }
+
+    /* 8x8 Chessboard */
+    .board-wrap {
+      background: var(--card);
+      padding: 12px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(8, min(10.5vw, 48px));
+      grid-template-rows: repeat(8, min(10.5vw, 48px));
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+    }
+
+    .sq {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: min(7.5vw, 34px);
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+      transition: background 0.15s ease;
+    }
+
+    .sq.light { background: var(--sq-light); }
+    .sq.dark { background: var(--sq-dark); }
+    .sq.selected { background: var(--sq-selected) !important; }
+    .sq.check { background: var(--sq-check) !important; }
+
+    /* Dot indicator for valid moves */
+    .sq.valid::after {
+      content: '';
+      width: 12px;
+      height: 12px;
+      background: rgba(226, 228, 233, 0.35);
+      border-radius: 50%;
+      position: absolute;
+    }
+
+    .sq.valid.has-piece::after {
+      width: 80%;
+      height: 80%;
+      background: transparent;
+      border: 3px solid rgba(226, 228, 233, 0.35);
+    }
+
+    .piece-w { color: #f0ece1; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5); }
+    .piece-b { color: #121318; text-shadow: 0 0 2px rgba(255, 255, 255, 0.35); }
+
+    #reset-btn {
+      margin-top: 16px;
+      padding: 10px 24px;
+      background: var(--card);
+      color: var(--text);
+      font-family: 'Nunito', sans-serif;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      transition: all 0.2s ease;
+    }
+
+    #reset-btn:hover {
+      border-color: var(--sq-check);
+      color: #e07a5f;
+      transform: translateY(-2px);
+    }
+
+    @keyframes floatIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Chill Chess</h1>
+
+  <div class="mode-switch">
+    <button class="mode-btn active" id="btn-bot" onclick="switchMode('bot')">☕ Play vs Bot</button>
+    <button class="mode-btn" id="btn-online" onclick="switchMode('online')">🌿 2-Player Online</button>
+  </div>
+
+  <div class="lobby" id="lobby">
+    <div class="room-code-box">Your room code: <span id="my-id">...</span></div>
+    <div class="join-group">
+      <input type="text" id="peer-id-input" maxlength="5" placeholder="5-CHAR CODE">
+      <button class="btn-action" onclick="joinGame()">Join</button>
+    </div>
+  </div>
+
+  <div id="status">Your turn (White)</div>
+  <div class="board-wrap">
+    <div class="board" id="board"></div>
+  </div>
+  <button id="reset-btn" onclick="requestReset()">Start New Game</button>
+
+  <script>
+    const game = new Chess();
+    let gameMode = 'bot';
+    let myColor = 'w';
+    let selectedSq = null;
+    let validMoves = [];
+
+    let peer = null;
+    let conn = null;
+
+    const piecesUnicode = {
+      w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
+      b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' }
+    };
+
+    const statusEl = document.getElementById('status');
+    const boardEl = document.getElementById('board');
+    const lobbyEl = document.getElementById('lobby');
+
+    function switchMode(mode) {
+      gameMode = mode;
+      document.getElementById('btn-bot').classList.toggle('active', mode === 'bot');
+      document.getElementById('btn-online').classList.toggle('active', mode === 'online');
+
+      game.reset();
+      selectedSq = null;
+      validMoves = [];
+
+      if (mode === 'bot') {
+        lobbyEl.classList.remove('show');
+        myColor = 'w';
+        updateStatus();
+      } else {
+        lobbyEl.classList.add('show');
+        if (!peer) initPeer();
+        if (conn && conn.open) {
+          updateStatus();
+        } else {
+          statusEl.innerText = 'Share your room code or enter one to play!';
+        }
+      }
+      renderBoard();
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      const boardState = game.board();
+      const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+      const rows = myColor === 'w' ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+      const cols = myColor === 'w' ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+
+      for (let r of rows) {
+        for (let c of cols) {
+          const sqName = files[c] + (8 - r);
+          const sqEl = document.createElement('div');
+          const isLight = (r + c) % 2 === 0;
+          sqEl.className = `sq ${isLight ? 'light' : 'dark'}`;
+
+          if (selectedSq === sqName) sqEl.classList.add('selected');
+          if (validMoves.includes(sqName)) sqEl.classList.add('valid');
+
+          const piece = boardState[r][c];
+          if (piece) {
+            sqEl.classList.add('has-piece');
+            const span = document.createElement('span');
+            span.className = `piece-${piece.color}`;
+            span.innerText = piecesUnicode[piece.color][piece.type];
+            sqEl.appendChild(span);
+
+            if (piece.type === 'k' && piece.color === game.turn() && game.in_check()) {
+              sqEl.classList.add('check');
+            }
+          }
+
+          sqEl.onclick = () => onSquareClick(sqName);
+          boardEl.appendChild(sqEl);
+        }
+      }
+    }
+
+    function onSquareClick(sqName) {
+      if (game.game_over()) return;
+      if (game.turn() !== myColor) return;
+      if (gameMode === 'online' && (!conn || !conn.open)) return;
+
+      if (selectedSq && validMoves.includes(sqName)) {
+        const move = game.move({ from: selectedSq, to: sqName, promotion: 'q' });
+        selectedSq = null;
+        validMoves = [];
+        renderBoard();
+        updateStatus();
+
+        if (gameMode === 'online') {
+          conn.send({ type: 'move', from: move.from, to: move.to });
+        } else if (!game.game_over()) {
+          statusEl.innerText = 'Bot is thinking...';
+          setTimeout(botMove, 350);
+        }
+        return;
+      }
+
+      const piece = game.get(sqName);
+      if (piece && piece.color === myColor) {
+        selectedSq = sqName;
+        validMoves = game.moves({ square: sqName, verbose: true }).map(m => m.to);
+      } else {
+        selectedSq = null;
+        validMoves = [];
+      }
+      renderBoard();
+    }
+
+    // --- AI BOT (BASIC MINIMAX) ---
+    const pieceValues = { p: 10, n: 30, b: 30, r: 50, q: 90, k: 900 };
+
+    function evaluateBoard() {
+      let total = 0;
+      const b = game.board();
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = b[r][c];
+          if (p) {
+            const val = pieceValues[p.type];
+            total += (p.color === 'b' ? val : -val);
+          }
+        }
+      }
+      return total;
+    }
+
+    function minimax(depth, isMax, alpha, beta) {
+      if (depth === 0 || game.game_over()) return evaluateBoard();
+      const moves = game.moves();
+      if (isMax) {
+        let best = -9999;
+        for (let m of moves) {
+          game.move(m);
+          best = Math.max(best, minimax(depth - 1, false, alpha, beta));
+          game.undo();
+          alpha = Math.max(alpha, best);
+          if (beta <= alpha) break;
+        }
+        return best;
+      } else {
+        let best = 9999;
+        for (let m of moves) {
+          game.move(m);
+          best = Math.min(best, minimax(depth - 1, true, alpha, beta));
+          game.undo();
+          beta = Math.min(beta, best);
+          if (beta <= alpha) break;
+        }
+        return best;
+      }
+    }
+
+    function botMove() {
+      if (game.game_over()) return;
+      const moves = game.moves();
+      let bestMove = moves[0];
+      let bestVal = -9999;
+
+      for (let m of moves) {
+        game.move(m);
+        const val = minimax(1, false, -10000, 10000);
+        game.undo();
+        if (val > bestVal) {
+          bestVal = val;
+          bestMove = m;
+        }
+      }
+      game.move(bestMove);
+      renderBoard();
+      updateStatus();
+    }
+
+    // --- ONLINE PEERJS (5-CHARACTER CODE) ---
+    function generateRoomId() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let res = '';
+      for (let i = 0; i < 5; i++) res += chars.charAt(Math.floor(Math.random() * chars.length));
+      return res;
+    }
+
+    function initPeer() {
+      peer = new Peer(generateRoomId());
+      peer.on('open', (id) => document.getElementById('my-id').innerText = id);
+      peer.on('error', (err) => {
+        if (err.type === 'unavailable-id') peer = new Peer(generateRoomId());
+      });
+      peer.on('connection', (connection) => {
+        conn = connection;
+        myColor = 'w';
+        game.reset();
+        selectedSq = null;
+        validMoves = [];
+        setupConnection();
+        renderBoard();
+        updateStatus();
+      });
+    }
+
+    function joinGame() {
+      const friendId = document.getElementById('peer-id-input').value.trim().toUpperCase();
+      if (!friendId || !peer) return;
+      conn = peer.connect(friendId);
+      conn.on('open', () => {
+        myColor = 'b';
+        game.reset();
+        selectedSq = null;
+        validMoves = [];
+        setupConnection();
+        renderBoard();
+        updateStatus();
+      });
+    }
+
+    function setupConnection() {
+      conn.on('data', (data) => {
+        if (data.type === 'move') {
+          game.move({ from: data.from, to: data.to, promotion: 'q' });
+          renderBoard();
+          updateStatus();
+        } else if (data.type === 'reset') {
+          game.reset();
+          selectedSq = null;
+          validMoves = [];
+          renderBoard();
+          updateStatus();
+        }
+      });
+    }
+
+    function updateStatus() {
+      if (game.in_checkmate()) {
+        statusEl.innerText = game.turn() === 'w' ? '🔥 BLACK WINS BY CHECKMATE!' : '🔥 WHITE WINS BY CHECKMATE!';
+      } else if (game.in_draw()) {
+        statusEl.innerText = '🌿 DRAW!';
+      } else {
+        const turnName = game.turn() === 'w' ? 'White' : 'Black';
+        const isMyTurn = game.turn() === myColor;
+        statusEl.innerText = isMyTurn ? `Your turn (${turnName})` : `Waiting for opponent (${turnName})...`;
+        if (game.in_check()) statusEl.innerText += ' - CHECK!';
+      }
+    }
+
+    function requestReset() {
+      game.reset();
+      selectedSq = null;
+      validMoves = [];
+      if (gameMode === 'online' && conn && conn.open) {
+        conn.send({ type: 'reset' });
+      }
+      renderBoard();
+      updateStatus();
+    }
+
+    renderBoard();
+  </script>
+</body>
+</html>
